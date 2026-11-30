@@ -1,0 +1,1798 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<title>O Cerco - Capítulo 1 (PS2 Edition)</title>
+<style>
+  :root {
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+  }
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: none;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #07080a;
+    color: #e6e8ec;
+    font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+  }
+  #game-container {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+  }
+  canvas#glcanvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Efeito CRT / Granulado PS2 */
+  #crt-overlay {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 6;
+    opacity: 0.28;
+    background:
+      repeating-linear-gradient(
+        0deg,
+        rgba(0, 0, 0, 0.22) 0px,
+        rgba(0, 0, 0, 0.22) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+    mix-blend-mode: multiply;
+  }
+  body.crt-off #crt-overlay {
+    opacity: 0;
+  }
+  body.crt-off canvas#glcanvas {
+    image-rendering: auto;
+  }
+  canvas#glcanvas {
+    image-rendering: pixelated;
+  }
+
+  /* Flash de dano / disparo */
+  #screen-flash {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 8;
+    opacity: 0;
+    transition: opacity 0.08s ease-out;
+  }
+
+  /* Aviso quando o celular está na vertical */
+  #rotate-prompt {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    background: rgba(7, 8, 10, 0.96);
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 24px;
+    gap: 14px;
+  }
+  @media (pointer: coarse) and (orientation: portrait) {
+    body.in-game #rotate-prompt {
+      display: flex;
+    }
+  }
+  .rotate-icon {
+    font-size: 46px;
+    animation: tiltPhone 1.5s ease-in-out infinite;
+  }
+  @keyframes tiltPhone {
+    0%, 100% { transform: rotate(0deg); }
+    50% { transform: rotate(-90deg); }
+  }
+
+  /* Mira central */
+  #crosshair {
+    position: fixed;
+    left: 50%;
+    top: 47%;
+    transform: translate(-50%, -50%);
+    width: 34px;
+    height: 34px;
+    pointer-events: none;
+    z-index: 10;
+    opacity: 0.35;
+    transition: opacity 0.12s ease, transform 0.12s ease;
+  }
+  #crosshair.aiming {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.12);
+  }
+  #crosshair::before, #crosshair::after {
+    content: "";
+    position: absolute;
+    background: rgba(255, 50, 50, 0.85);
+  }
+  #crosshair::before {
+    left: 50%;
+    top: 2px;
+    bottom: 2px;
+    width: 1.5px;
+    transform: translateX(-50%);
+  }
+  #crosshair::after {
+    top: 50%;
+    left: 2px;
+    right: 2px;
+    height: 1.5px;
+    transform: translateY(-50%);
+  }
+  #aim-zone-badge {
+    position: fixed;
+    left: 50%;
+    top: calc(47% + 26px);
+    transform: translateX(-50%);
+    z-index: 10;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1.4px;
+    padding: 2px 7px;
+    border-radius: 3px;
+    background: rgba(15, 18, 24, 0.82);
+    border: 1px solid rgba(255, 70, 70, 0.55);
+    color: #ff8484;
+    pointer-events: none;
+    display: none;
+  }
+  #aim-zone-badge.visible {
+    display: block;
+  }
+
+  /* HUD Superior */
+  #hud-top {
+    position: fixed;
+    top: calc(8px + var(--safe-top));
+    left: calc(10px + var(--safe-left));
+    right: calc(10px + var(--safe-right));
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    z-index: 15;
+    pointer-events: none;
+    gap: 8px;
+  }
+  .hud-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    pointer-events: auto;
+  }
+  .hud-pill {
+    background: rgba(12, 15, 20, 0.82);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 6px;
+    padding: 5px 9px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .hud-btn {
+    background: rgba(20, 25, 34, 0.88);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    color: #f0f2f5;
+    border-radius: 6px;
+    padding: 6px 9px;
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+    letter-spacing: 0.5px;
+  }
+  .hud-btn:active {
+    transform: scale(0.96);
+    background: rgba(45, 55, 75, 0.95);
+  }
+  #btn-merchant.ready {
+    border-color: #f5b942;
+    color: #ffd670;
+    box-shadow: 0 0 12px rgba(245, 185, 66, 0.45);
+    animation: pulseMerchant 1.3s infinite;
+  }
+  @keyframes pulseMerchant {
+    0%, 100% { box-shadow: 0 0 8px rgba(245, 185, 66, 0.35); }
+    50% { box-shadow: 0 0 16px rgba(245, 185, 66, 0.85); }
+  }
+
+  /* Anel de Vida Estilo PS2 + Munição */
+  #hud-status-ring {
+    position: fixed;
+    bottom: calc(14px + var(--safe-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 15;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: rgba(10, 13, 18, 0.82);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    padding: 6px 12px;
+    border-radius: 999px;
+    pointer-events: none;
+  }
+  .ecg-ring {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 900;
+    border: 3px solid #2ecc71;
+    color: #8affba;
+    background: rgba(46, 204, 113, 0.14);
+  }
+  .ecg-ring.caution {
+    border-color: #f1c40f;
+    color: #ffe875;
+    background: rgba(241, 196, 15, 0.16);
+  }
+  .ecg-ring.danger {
+    border-color: #e74c3c;
+    color: #ff8c80;
+    background: rgba(231, 76, 60, 0.22);
+  }
+  .weapon-readout {
+    font-size: 11px;
+    line-height: 1.25;
+  }
+  .weapon-readout strong {
+    color: #ffcf5c;
+    font-size: 12px;
+  }
+
+  /* Mensagens / Avisos de Contexto */
+  #prompt-banner {
+    position: fixed;
+    bottom: calc(64px + var(--safe-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 16;
+    background: rgba(15, 18, 25, 0.9);
+    border: 1px solid rgba(110, 195, 255, 0.55);
+    color: #b7e3ff;
+    padding: 6px 14px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    display: none;
+    pointer-events: none;
+    text-align: center;
+    max-width: 86vw;
+  }
+  #prompt-banner.show {
+    display: block;
+  }
+  #toast-feed {
+    position: fixed;
+    top: calc(50px + var(--safe-top));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 16;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    pointer-events: none;
+  }
+  .toast-item {
+    background: rgba(10, 12, 16, 0.88);
+    border-left: 3px solid #f5b942;
+    color: #f5f7fa;
+    padding: 4px 10px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 700;
+  }
+
+  /* QTE de Esquiva */
+  #qte-box {
+    display: none;
+    position: fixed;
+    top: 34%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 25;
+    background: rgba(25, 8, 8, 0.94);
+    border: 2px solid #ff3b3b;
+    box-shadow: 0 0 24px rgba(255, 40, 40, 0.65);
+    border-radius: 10px;
+    padding: 12px 18px;
+    text-align: center;
+    min-width: 210px;
+  }
+  #qte-box.active {
+    display: block;
+  }
+  #qte-key {
+    display: inline-block;
+    margin-top: 6px;
+    padding: 5px 14px;
+    border-radius: 6px;
+    background: #ff3b3b;
+    color: #fff;
+    font-weight: 900;
+    font-size: 16px;
+    letter-spacing: 1px;
+  }
+  #qte-bar-wrap {
+    margin-top: 8px;
+    width: 100%;
+    height: 6px;
+    background: rgba(255,255,255,0.15);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  #qte-bar {
+    height: 100%;
+    width: 100%;
+    background: #ffd166;
+  }
+
+  /* Controles Touch (Celular na Horizontal) */
+  #touch-controls {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 12;
+    pointer-events: none;
+  }
+  body.touch-mode.in-game #touch-controls {
+    display: block;
+  }
+  #stick-zone {
+    position: fixed;
+    left: calc(16px + var(--safe-left));
+    bottom: calc(16px + var(--safe-bottom));
+    width: 118px;
+    height: 118px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1.5px solid rgba(255, 255, 255, 0.24);
+    pointer-events: auto;
+  }
+  #stick-knob {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 44px;
+    height: 44px;
+    margin-left: -22px;
+    margin-top: -22px;
+    border-radius: 50%;
+    background: rgba(235, 240, 250, 0.35);
+    border: 1.5px solid rgba(255, 255, 255, 0.7);
+    pointer-events: none;
+  }
+  #look-zone {
+    position: fixed;
+    top: 48px;
+    right: 0;
+    width: 56vw;
+    height: calc(100vh - 150px);
+    pointer-events: auto;
+  }
+  .touch-action-pad {
+    position: fixed;
+    right: calc(14px + var(--safe-right));
+    bottom: calc(14px + var(--safe-bottom));
+    display: grid;
+    grid-template-columns: repeat(3, 52px);
+    gap: 7px;
+    pointer-events: auto;
+  }
+  .t-btn {
+    height: 46px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    background: rgba(16, 20, 28, 0.84);
+    color: #f3f5f8;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 2px;
+  }
+  .t-btn:active, .t-btn.active {
+    background: rgba(220, 60, 60, 0.85);
+    border-color: #ff8e8e;
+  }
+  .t-btn.action-x.ready {
+    background: rgba(35, 130, 235, 0.9);
+    border-color: #9ad0ff;
+    box-shadow: 0 0 12px rgba(60, 160, 255, 0.7);
+  }
+  .t-btn.fire-btn {
+    background: rgba(165, 32, 32, 0.86);
+    border-color: #ff7a7a;
+  }
+
+  /* Modais (Início, Maleta, Mercador, Game Over) */
+  .modal-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 35;
+    background: rgba(5, 7, 10, 0.86);
+    backdrop-filter: blur(4px);
+    align-items: center;
+    justify-content: center;
+    padding: 14px;
+  }
+  .modal-backdrop.open {
+    display: flex;
+  }
+  .modal-card {
+    background: #12161f;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 12px;
+    max-width: 680px;
+    width: 100%;
+    max-height: 88vh;
+    overflow-y: auto;
+    padding: 18px;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.75);
+  }
+  .modal-title {
+    margin: 0 0 6px;
+    font-size: 18px;
+    font-weight: 900;
+    letter-spacing: 0.6px;
+    color: #ffd166;
+  }
+  .modal-sub {
+    margin: 0 0 14px;
+    font-size: 12px;
+    color: #aeb6c4;
+  }
+  .btn-primary {
+    background: #c92a2a;
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 16px;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    letter-spacing: 0.6px;
+  }
+  .btn-secondary {
+    background: #232a38;
+    color: #e6e8ec;
+    border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 8px;
+    padding: 9px 14px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  /* Maleta de Grade 8x5 */
+  #attache-grid {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 4px;
+    background: #0b0e14;
+    padding: 8px;
+    border-radius: 8px;
+    border: 1px solid rgba(255,255,255,0.12);
+    margin-bottom: 12px;
+  }
+  .grid-cell {
+    aspect-ratio: 1 / 1;
+    min-height: 34px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px dashed rgba(255, 255, 255, 0.12);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    font-weight: 800;
+    text-align: center;
+    cursor: pointer;
+    padding: 2px;
+    line-height: 1.1;
+  }
+  .grid-cell.item-herb-g { background: rgba(46, 204, 113, 0.28); border: 1px solid #2ecc71; color: #a3ffca; }
+  .grid-cell.item-herb-r { background: rgba(231, 76, 60, 0.28); border: 1px solid #e74c3c; color: #ffb3ab; }
+  .grid-cell.item-herb-m { background: rgba(155, 89, 182, 0.34); border: 1px solid #bb6bd9; color: #f0c9ff; }
+  .grid-cell.item-spray  { background: rgba(52, 152, 219, 0.28); border: 1px solid #3498db; color: #a8dcff; }
+  .grid-cell.item-ammo   { background: rgba(241, 196, 15, 0.24); border: 1px solid #f1c40f; color: #ffe98a; }
+  .grid-cell.item-shell  { background: rgba(230, 126, 34, 0.28); border: 1px solid #e67e22; color: #ffc68a; }
+  .grid-cell.selected {
+    outline: 2px solid #ffffff;
+    z-index: 2;
+  }
+
+  .shop-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    gap: 10px;
+  }
+</style>
+</head>
+<body class="touch-mode">
+<div id="game-container">
+  <canvas id="glcanvas"></canvas>
+  <div id="crt-overlay"></div>
+  <div id="screen-flash"></div>
+
+  <!-- Aviso Celular na Vertical -->
+  <div id="rotate-prompt">
+    <div class="rotate-icon">📱</div>
+    <h2 style="margin:0;color:#ffd166;">GIRE O CELULAR PARA A HORIZONTAL</h2>
+    <p style="margin:0;max-width:300px;font-size:13px;color:#c7cedb;">
+      O modo PS2 foi feito para jogar com o celular deitado. Vire o aparelho para liberar a visão completa e os controles.
+    </p>
+    <button class="btn-primary" onclick="requestLandscapeLock()">TENTAR TRAVAR DEITADO</button>
+  </div>
+
+  <!-- Mira -->
+  <div id="crosshair"></div>
+  <div id="aim-zone-badge">ALVO: PERNA</div>
+
+  <!-- HUD Superior -->
+  <div id="hud-top">
+    <div class="hud-group">
+      <div class="hud-pill">💰 <span id="hud-pesetas">800</span> Ptas</div>
+      <div class="hud-pill">💀 Baixas: <span id="hud-kills">0</span></div>
+      <div class="hud-pill" id="hud-floor">📍 Térreo</div>
+    </div>
+    <div class="hud-group">
+      <button class="hud-btn" id="btn-merchant" onclick="openMerchant()">🛒 MERCADOR [B]</button>
+      <button class="hud-btn" onclick="openAttache()">🎒 MALETA [I]</button>
+      <button class="hud-btn" onclick="requestLandscapeLock()">📱 TELA CHEIA</button>
+      <button class="hud-btn" onclick="toggleCRT()">📺 CRT</button>
+    </div>
+  </div>
+
+  <!-- Status PS2 Inferior -->
+  <div id="hud-status-ring">
+    <div class="ecg-ring" id="hp-ring">90</div>
+    <div class="weapon-readout">
+      <div><strong id="weapon-name">Pistola 9mm</strong> <span style="color:#9aa3b2;">[1/2]</span></div>
+      <div id="ammo-readout">Pente: 9 / 24</div>
+    </div>
+  </div>
+
+  <!-- Banner de Ação Contextual -->
+  <div id="prompt-banner">[X] CHUTE GIRATÓRIO</div>
+
+  <!-- Toasts -->
+  <div id="toast-feed"></div>
+
+  <!-- QTE -->
+  <div id="qte-box">
+    <div style="font-size:12px;font-weight:800;color:#ff9e9e;">MOTOSSERRA PRÓXIMA — ESQUIVE!</div>
+    <div id="qte-key">APERTE [X]</div>
+    <div id="qte-bar-wrap"><div id="qte-bar"></div></div>
+  </div>
+
+  <!-- Controles Touch (Celular Deitado) -->
+  <div id="touch-controls">
+    <div id="stick-zone"><div id="stick-knob"></div></div>
+    <div id="look-zone"></div>
+    <div class="touch-action-pad">
+      <button class="t-btn" id="t-aim" ontouchstart="onTouchAimStart(event)" ontouchend="onTouchAimEnd(event)">MIRAR</button>
+      <button class="t-btn" onclick="cycleAimZone()">ALVO</button>
+      <button class="t-btn fire-btn" id="t-fire" ontouchstart="onTouchFire(event)">ATIRAR</button>
+      <button class="t-btn" onclick="knifeSlash()">FACA</button>
+      <button class="t-btn" onclick="switchWeapon()">ARMA</button>
+      <button class="t-btn action-x" id="t-action" ontouchstart="onTouchAction(event)">AÇÃO [X]</button>
+    </div>
+  </div>
+
+  <!-- Modal Inicial -->
+  <div class="modal-backdrop open" id="modal-start">
+    <div class="modal-card">
+      <h1 class="modal-title">O CERCO — CAPÍTULO 1 (PS2 EDITION)</h1>
+      <p class="modal-sub">
+        A motosserra roncando atrás da igreja... moradores invadindo a casa grande. Mire na perna, derrube e use o chute giratório!
+      </p>
+      <div style="font-size:12px;line-height:1.5;color:#cfd6e3;margin-bottom:14px;">
+        <strong>PC:</strong> WASD anda • Mouse/Setas olha • Botão Direito ou Espaço mira • Clique Esq. atira • <strong>C</strong> troca Perna/Torso/Cabeça • <strong>X / F</strong> Chute Giratório, Barricada ou QTE • <strong>I</strong> Maleta • <strong>B</strong> Mercador.<br/>
+        <strong>Celular (Deitado):</strong> Analógico esquerdo anda • Arraste a direita gira câmera • Botões dedicados para Mirar, Alvo, Atirar, Faca e Ação [X].
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <button class="btn-primary" id="btn-start-game" onclick="startGame()">▶ INICIAR CERCO</button>
+        <button class="btn-secondary" onclick="requestLandscapeLock()">📱 TELA CHEIA DEITADA</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Maleta -->
+  <div class="modal-backdrop" id="modal-attache">
+    <div class="modal-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h2 class="modal-title" style="margin:0;">🎒 MALETA DE INVENTÁRIO</h2>
+        <button class="btn-secondary" onclick="closeModals()">FECHAR [ESC]</button>
+      </div>
+      <p class="modal-sub">Selecione um item para usar, combinar (Erva Verde + Vermelha) ou recarregar.</p>
+      <div id="attache-grid"></div>
+      <div id="attache-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn-primary" onclick="useSelectedItem()">USAR / RECARREGAR</button>
+        <button class="btn-secondary" onclick="combineSelectedHerb()">COMBINAR ERVAS</button>
+        <button class="btn-secondary" onclick="rotateSelectedItem()">GIRAR [R]</button>
+      </div>
+      <div id="attache-info" style="margin-top:10px;font-size:12px;color:#b8c2d4;">Nenhum item selecionado.</div>
+    </div>
+  </div>
+
+  <!-- Modal Mercador -->
+  <div class="modal-backdrop" id="modal-merchant">
+    <div class="modal-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h2 class="modal-title" style="margin:0;">🛒 MERCADOR MISTERIOSO</h2>
+        <button class="btn-secondary" onclick="closeModals()">SAIR</button>
+      </div>
+      <p class="modal-sub" style="font-style:italic;color:#ffd166;">"What're ya buyin'?" — Pesetas atuais: <strong id="shop-pesetas">800</strong></p>
+
+      <div class="shop-row">
+        <div>
+          <strong>Munição de Pistola (+12)</strong>
+          <div style="font-size:11px;color:#9aa3b2;">Recarga extra para pistola</div>
+        </div>
+        <button class="btn-primary" onclick="buyItem('ammo', 250)">250 Ptas</button>
+      </div>
+
+      <div class="shop-row">
+        <div>
+          <strong>Cartuchos de Shotgun (+6)</strong>
+          <div style="font-size:11px;color:#9aa3b2;">Para a Escopeta 12ga</div>
+        </div>
+        <button class="btn-primary" onclick="buyItem('shells', 400)">400 Ptas</button>
+      </div>
+
+      <div class="shop-row">
+        <div>
+          <strong>Escopeta 12ga (Shotgun)</strong>
+          <div style="font-size:11px;color:#9aa3b2;">Alto impacto em área e empurra invasores</div>
+        </div>
+        <button class="btn-primary" id="btn-buy-shotgun" onclick="buyItem('shotgun', 900)">900 Ptas</button>
+      </div>
+
+      <div class="shop-row">
+        <div>
+          <strong>Spray de Primeiros Socorros</strong>
+          <div style="font-size:11px;color:#9aa3b2;">Restaura 100% de HP</div>
+        </div>
+        <button class="btn-primary" onclick="buyItem('spray', 350)">350 Ptas</button>
+      </div>
+
+      <div class="shop-row">
+        <div>
+          <strong>Melhoria de Potência (+25% Dano)</strong>
+          <div style="font-size:11px;color:#9aa3b2;">Aumenta o dano das armas</div>
+        </div>
+        <button class="btn-primary" onclick="buyItem('upgrade', 700)">700 Ptas</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Fim de Jogo -->
+  <div class="modal-backdrop" id="modal-gameover">
+    <div class="modal-card" style="text-align:center;">
+      <h2 class="modal-title" id="gameover-title" style="color:#ff6b6b;">VOCÊ MORREU</h2>
+      <p class="modal-sub" id="gameover-stats">Baixas: 0 • Pesetas: 0</p>
+      <button class="btn-primary" onclick="restartGame()">↻ TENTAR NOVAMENTE</button>
+    </div>
+  </div>
+</div>
+
+<!-- Carregamento resiliente do Three.js (CDN principal + fallback + modo 2D caso offline/bloqueado) -->
+<script src="https://unpkg.com/three@0.160.0/build/three.min.js" onerror="loadFallbackThree()"></script>
+<script>
+let threeFailed = false;
+function loadFallbackThree() {
+  if (window.THREE) return;
+  const s = document.createElement('script');
+  s.src = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js';
+  s.onerror = () => { threeFailed = true; };
+  document.head.appendChild(s);
+}
+
+const state = {
+  started: false,
+  paused: false,
+  hp: 90,
+  maxHp: 100,
+  pesetas: 800,
+  kills: 0,
+  damageMult: 1.0,
+  hasShotgun: false,
+  weapon: 'pistol',
+  pistolMag: 9,
+  pistolMaxMag: 12,
+  pistolReserve: 24,
+  shotgunMag: 4,
+  shotgunMaxMag: 6,
+  shotgunReserve: 8,
+  aiming: false,
+  aimZone: 0,
+  player: { x: 0, y: 0, z: 4.5, yaw: 0, pitch: 0, onSecondFloor: false },
+  keys: {},
+  touchMove: { x: 0, y: 0 },
+  qte: { active: false, timer: 0, maxTimer: 1.45 },
+  hitStop: 0,
+  barricades: [
+    { x: -4.6, z: -1.2, hp: 100, intact: true },
+    { x: 4.6, z: -1.2, hp: 100, intact: true }
+  ],
+  upperLadderBlocked: false,
+  merchantUnlocked: false,
+  selectedSlot: null,
+  grid: Array(40).fill(null)
+};
+
+const AIM_ZONES = ['PERNA', 'TORSO', 'CABEÇA'];
+
+const ITEM_DEFS = {
+  herb_g: { label: 'Erva Verde', cls: 'item-herb-g', desc: 'Restaura +35 HP.' },
+  herb_r: { label: 'Erva Verm.', cls: 'item-herb-r', desc: 'Combine com Erva Verde para cura total.' },
+  herb_m: { label: 'Erva Mista', cls: 'item-herb-m', desc: 'Restaura 100% de HP.' },
+  spray:  { label: 'Spray Méd.', cls: 'item-spray',  desc: 'Restaura 100% de HP instantaneamente.' },
+  ammo:   { label: 'Balas 9mm',  cls: 'item-ammo',   desc: '+12 balas na reserva da pistola.' },
+  shell:  { label: 'Cart. 12ga', cls: 'item-shell',  desc: '+6 cartuchos na reserva da shotgun.' }
+};
+
+function seedInventory() {
+  state.grid = Array(40).fill(null);
+  state.grid[0] = { type: 'herb_g', rot: 0 };
+  state.grid[1] = { type: 'ammo', rot: 0 };
+  renderAttache();
+}
+
+function addItemToGrid(type) {
+  const idx = state.grid.findIndex(cell => cell === null);
+  if (idx === -1) {
+    toast('Maleta cheia!');
+    return false;
+  }
+  state.grid[idx] = { type, rot: 0 };
+  renderAttache();
+  return true;
+}
+
+function toast(msg) {
+  const feed = document.getElementById('toast-feed');
+  if (!feed) return;
+  const el = document.createElement('div');
+  el.className = 'toast-item';
+  el.textContent = msg;
+  feed.appendChild(el);
+  setTimeout(() => el.remove(), 2200);
+}
+
+function flashScreen(color, alpha = 0.35) {
+  const f = document.getElementById('screen-flash');
+  if (!f) return;
+  f.style.background = color;
+  f.style.opacity = alpha;
+  setTimeout(() => { f.style.opacity = 0; }, 90);
+}
+
+function toggleCRT() {
+  document.body.classList.toggle('crt-off');
+  toast(document.body.classList.contains('crt-off') ? 'Filtro CRT: OFF' : 'Filtro CRT: ON');
+}
+
+async function requestLandscapeLock() {
+  try {
+    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+      await document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+    }
+    if (screen.orientation && screen.orientation.lock) {
+      await screen.orientation.lock('landscape').catch(() => {});
+    }
+  } catch (_) {}
+}
+
+function startGame() {
+  try {
+    if (!scene && window.THREE) {
+      initThree();
+    }
+  } catch (err) {
+    threeFailed = true;
+  }
+  const startModal = document.getElementById('modal-start');
+  if (startModal) startModal.classList.remove('open');
+  document.body.classList.add('in-game');
+  state.started = true;
+  state.paused = false;
+  seedInventory();
+  spawnInitialEnemies();
+  updateHUD();
+  requestLandscapeLock();
+  toast('Capítulo 1: Os moradores estão cercanando a casa!');
+}
+
+function restartGame() {
+  document.getElementById('modal-gameover').classList.remove('open');
+  state.hp = 90;
+  state.pesetas = 800;
+  state.kills = 0;
+  state.damageMult = 1.0;
+  state.hasShotgun = false;
+  state.weapon = 'pistol';
+  state.pistolMag = 9;
+  state.pistolReserve = 24;
+  state.shotgunMag = 4;
+  state.shotgunReserve = 8;
+  state.player = { x: 0, y: 0, z: 4.5, yaw: 0, pitch: 0, onSecondFloor: false };
+  state.qte.active = false;
+  document.getElementById('qte-box').classList.remove('active');
+  state.barricades.forEach(b => { b.hp = 100; b.intact = true; });
+  state.upperLadderBlocked = false;
+  state.merchantUnlocked = false;
+  document.getElementById('btn-merchant').classList.remove('ready');
+  document.getElementById('btn-buy-shotgun').disabled = false;
+  document.getElementById('btn-buy-shotgun').textContent = '900 Ptas';
+  clearEnemies();
+  seedInventory();
+  spawnInitialEnemies();
+  state.paused = false;
+  updateHUD();
+}
+
+function openAttache() {
+  if (!state.started) return;
+  state.paused = true;
+  renderAttache();
+  document.getElementById('modal-attache').classList.add('open');
+}
+
+function openMerchant() {
+  if (!state.started) return;
+  if (!state.merchantUnlocked && state.kills < 2) {
+    toast('O Mercador aparecerá em breve durante o cerco!');
+    return;
+  }
+  state.paused = true;
+  document.getElementById('shop-pesetas').textContent = state.pesetas;
+  document.getElementById('modal-merchant').classList.add('open');
+}
+
+function closeModals() {
+  document.querySelectorAll('.modal-backdrop').forEach(m => {
+    if (m.id !== 'modal-start' && m.id !== 'modal-gameover') {
+      m.classList.remove('open');
+    }
+  });
+  if (state.started && !document.getElementById('modal-gameover').classList.contains('open')) {
+    state.paused = false;
+  }
+  updateHUD();
+}
+
+function renderAttache() {
+  const gridEl = document.getElementById('attache-grid');
+  gridEl.innerHTML = '';
+  state.grid.forEach((cell, idx) => {
+    const div = document.createElement('div');
+    div.className = 'grid-cell';
+    if (state.selectedSlot === idx) div.classList.add('selected');
+    if (cell) {
+      const def = ITEM_DEFS[cell.type];
+      div.classList.add(def.cls);
+      const rotIcon = cell.rot ? '↻' : '';
+      div.textContent = `${def.label}${rotIcon}`;
+    }
+    div.onclick = () => {
+      state.selectedSlot = idx;
+      renderAttache();
+      const info = document.getElementById('attache-info');
+      if (cell) {
+        info.textContent = `${ITEM_DEFS[cell.type].label}: ${ITEM_DEFS[cell.type].desc}`;
+      } else {
+        info.textContent = 'Slot vazio.';
+      }
+    };
+    gridEl.appendChild(div);
+  });
+}
+
+function useSelectedItem() {
+  const idx = state.selectedSlot;
+  if (idx === null || !state.grid[idx]) {
+    toast('Selecione um item primeiro.');
+    return;
+  }
+  const item = state.grid[idx];
+  if (item.type === 'herb_g') {
+    state.hp = Math.min(state.maxHp, state.hp + 35);
+    state.grid[idx] = null;
+    toast('Usou Erva Verde (+35 HP).');
+  } else if (item.type === 'herb_m' || item.type === 'spray') {
+    state.hp = state.maxHp;
+    state.grid[idx] = null;
+    toast('HP restaurado ao máximo!');
+  } else if (item.type === 'herb_r') {
+    toast('Combine a Erva Vermelha com uma Erva Verde!');
+    return;
+  } else if (item.type === 'ammo') {
+    state.pistolReserve += 12;
+    state.grid[idx] = null;
+    toast('+12 balas de Pistola.');
+  } else if (item.type === 'shell') {
+    state.shotgunReserve += 6;
+    state.grid[idx] = null;
+    toast('+6 cartuchos de Shotgun.');
+  }
+  state.selectedSlot = null;
+  renderAttache();
+  updateHUD();
+}
+
+function combineSelectedHerb() {
+  const idx = state.selectedSlot;
+  if (idx === null || !state.grid[idx]) return;
+  const item = state.grid[idx];
+  if (item.type === 'herb_g' || item.type === 'herb_r') {
+    const partnerType = item.type === 'herb_g' ? 'herb_r' : 'herb_g';
+    const partnerIdx = state.grid.findIndex((c, i) => i !== idx && c && c.type === partnerType);
+    if (partnerIdx !== -1) {
+      state.grid[idx] = { type: 'herb_m', rot: 0 };
+      state.grid[partnerIdx] = null;
+      toast('Ervas combinadas em Erva Mista (Cura 100%)!');
+      renderAttache();
+      return;
+    }
+  }
+  toast('Você precisa de 1 Erva Verde + 1 Erva Vermelha.');
+}
+
+function rotateSelectedItem() {
+  const idx = state.selectedSlot;
+  if (idx === null || !state.grid[idx]) return;
+  state.grid[idx].rot = state.grid[idx].rot ? 0 : 1;
+  renderAttache();
+}
+
+function buyItem(kind, cost) {
+  if (state.pesetas < cost) {
+    toast('Pesetas insuficientes!');
+    return;
+  }
+  if (kind === 'shotgun' && state.hasShotgun) {
+    toast('Você já possui a Shotgun!');
+    return;
+  }
+  state.pesetas -= cost;
+  if (kind === 'ammo') {
+    state.pistolReserve += 12;
+    toast('Comprou +12 balas de Pistola.');
+  } else if (kind === 'shells') {
+    state.shotgunReserve += 6;
+    toast('Comprou +6 cartuchos de Shotgun.');
+  } else if (kind === 'shotgun') {
+    state.hasShotgun = true;
+    state.weapon = 'shotgun';
+    state.shotgunMag = state.shotgunMaxMag;
+    document.getElementById('btn-buy-shotgun').disabled = true;
+    document.getElementById('btn-buy-shotgun').textContent = 'COMPRADO';
+    toast('Comprou a Escopeta 12ga!');
+  } else if (kind === 'spray') {
+    state.hp = state.maxHp;
+    toast('HP restaurado ao máximo!');
+  } else if (kind === 'upgrade') {
+    state.damageMult += 0.25;
+    toast(`Potência aumentada para ${Math.round(state.damageMult * 100)}%!`);
+  }
+  document.getElementById('shop-pesetas').textContent = state.pesetas;
+  updateHUD();
+}
+
+function cycleAimZone() {
+  state.aimZone = (state.aimZone + 1) % AIM_ZONES.length;
+  updateHUD();
+}
+
+function switchWeapon() {
+  if (!state.hasShotgun) {
+    toast('Compre a Shotgun no Mercador para alternar.');
+    return;
+  }
+  state.weapon = state.weapon === 'pistol' ? 'shotgun' : 'pistol';
+  updateHUD();
+}
+
+function updateHUD() {
+  document.getElementById('hud-pesetas').textContent = state.pesetas;
+  document.getElementById('hud-kills').textContent = state.kills;
+  document.getElementById('hud-floor').textContent = state.player.onSecondFloor ? '📍 2º Andar' : '📍 Térreo';
+
+  const ring = document.getElementById('hp-ring');
+  ring.textContent = Math.max(0, Math.round(state.hp));
+  ring.classList.remove('caution', 'danger');
+  if (state.hp <= 30) ring.classList.add('danger');
+  else if (state.hp <= 60) ring.classList.add('caution');
+
+  const wName = document.getElementById('weapon-name');
+  const aRead = document.getElementById('ammo-readout');
+  if (state.weapon === 'pistol') {
+    wName.textContent = 'Pistola 9mm';
+    aRead.textContent = `Pente: ${state.pistolMag} / ${state.pistolReserve}`;
+  } else {
+    wName.textContent = 'Escopeta 12ga';
+    aRead.textContent = `Pente: ${state.shotgunMag} / ${state.shotgunReserve}`;
+  }
+
+  const badge = document.getElementById('aim-zone-badge');
+  badge.textContent = `ALVO: ${AIM_ZONES[state.aimZone]}`;
+  if (state.aiming) badge.classList.add('visible');
+  else badge.classList.remove('visible');
+
+  document.getElementById('crosshair').classList.toggle('aiming', state.aiming);
+}
+
+/* ==================== CENA 3D (THREE.JS) + FALLBACK 2D ==================== */
+let scene, camera, renderer, laserLine, gunMesh, redHerbMesh, ctx2d;
+const enemies = [];
+
+function initThree() {
+  const canvas = document.getElementById('glcanvas');
+  if (!window.THREE) {
+    threeFailed = true;
+    ctx2d = canvas.getContext('2d');
+    return;
+  }
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0c0f16);
+  scene.fog = new THREE.FogExp2(0x0c0f16, 0.045);
+
+  camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 80);
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+
+  const amb = new THREE.AmbientLight(0x6b7892, 1.15);
+  scene.add(amb);
+  const dir = new THREE.DirectionalLight(0xffd9a0, 1.25);
+  dir.position.set(6, 12, 8);
+  scene.add(dir);
+
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0x2b2520, roughness: 0.9 });
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(12, 0.4, 14), floorMat);
+  floor.position.set(0, -0.2, 0);
+  scene.add(floor);
+
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0x3b3027, roughness: 0.85 });
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(12, 5.2, 0.4), wallMat);
+  backWall.position.set(0, 2.4, -6.8);
+  scene.add(backWall);
+
+  const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.4, 5.2, 14), wallMat);
+  leftWall.position.set(-5.8, 2.4, 0);
+  scene.add(leftWall);
+
+  const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.4, 5.2, 14), wallMat);
+  rightWall.position.set(5.8, 2.4, 0);
+  scene.add(rightWall);
+
+  const upperMat = new THREE.MeshStandardMaterial({ color: 0x47392e, roughness: 0.8 });
+  const upperDeck = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.3, 6.2), upperMat);
+  upperDeck.position.set(-2.8, 2.8, -3.5);
+  scene.add(upperDeck);
+
+  const stairs = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.25, 4.5), new THREE.MeshStandardMaterial({ color: 0x5c4738 }));
+  stairs.position.set(2.4, 1.4, -2.2);
+  stairs.rotation.x = Math.atan2(2.8, 4.2);
+  scene.add(stairs);
+
+  redHerbMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(0.45, 0.45, 0.45),
+    new THREE.MeshStandardMaterial({ color: 0xe03131, emissive: 0x5c0909 })
+  );
+  redHerbMesh.position.set(-4.2, 3.25, -5.2);
+  scene.add(redHerbMesh);
+
+  gunMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(0.14, 0.16, 0.65),
+    new THREE.MeshStandardMaterial({ color: 0x22262e, metalness: 0.7, roughness: 0.3 })
+  );
+  gunMesh.position.set(0.32, -0.26, -0.65);
+  camera.add(gunMesh);
+  scene.add(camera);
+
+  const laserMat = new THREE.LineBasicMaterial({ color: 0xff2424 });
+  const laserGeo = new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0, 0, -14)
+  ]);
+  laserLine = new THREE.Line(laserGeo, laserMat);
+  laserLine.visible = false;
+  gunMesh.add(laserLine);
+
+  window.addEventListener('resize', () => {
+    if (threeFailed || !renderer || !camera) return;
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+}
+
+function renderScene() {
+  if (!threeFailed && renderer && scene && camera) {
+    renderer.render(scene, camera);
+    return;
+  }
+  const canvas = document.getElementById('glcanvas');
+  if (!ctx2d) ctx2d = canvas.getContext('2d');
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  ctx2d.fillStyle = '#0e121a';
+  ctx2d.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Mapa tático estilo PS2 caso o WebGL/CDN não carregue
+  const cx = canvas.width / 2;
+  const cy = canvas.height / 2;
+  const scale = 28;
+  ctx2d.strokeStyle = '#6b5b4b';
+  ctx2d.lineWidth = 3;
+  ctx2d.strokeRect(cx - 5.8 * scale, cy - 6.8 * scale, 11.6 * scale, 13.6 * scale);
+
+  // Jogador + cone de mira/laser
+  const px = cx + state.player.x * scale;
+  const pz = cy + state.player.z * scale;
+  ctx2d.fillStyle = '#4dabf7';
+  ctx2d.beginPath();
+  ctx2d.arc(px, pz, 9, 0, Math.PI * 2);
+  ctx2d.fill();
+
+  const fx = -Math.sin(state.player.yaw);
+  const fz = -Math.cos(state.player.yaw);
+  ctx2d.strokeStyle = state.aiming ? '#ff3b3b' : 'rgba(255,255,255,0.45)';
+  ctx2d.lineWidth = state.aiming ? 2.5 : 1.5;
+  ctx2d.beginPath();
+  ctx2d.moveTo(px, pz);
+  ctx2d.lineTo(px + fx * 180, pz + fz * 180);
+  ctx2d.stroke();
+
+  // Inimigos
+  for (const e of enemies) {
+    const ex = cx + e.pos.x * scale;
+    const ez = cy + e.pos.z * scale;
+    ctx2d.fillStyle = e.isChainsaw ? '#f59f00' : (e.kneeling ? '#ffd43b' : '#fa5252');
+    ctx2d.beginPath();
+    ctx2d.arc(ex, ez, e.isChainsaw ? 13 : 9, 0, Math.PI * 2);
+    ctx2d.fill();
+  }
+}
+
+function clearEnemies() {
+  for (const e of enemies) {
+    if (e.mesh && scene) scene.remove(e.mesh);
+  }
+  enemies.length = 0;
+}
+
+function createEnemyMesh(isChainsaw) {
+  if (threeFailed || !window.THREE) return null;
+  const group = new THREE.Group();
+  const scale = isChainsaw ? 1.32 : 1.0;
+
+  const bodyMat = new THREE.MeshStandardMaterial({ color: isChainsaw ? 0x4a2518 : 0x5c4b3c });
+  const headMat = new THREE.MeshStandardMaterial({ color: isChainsaw ? 0x8c7355 : 0xc29b7a });
+
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.75 * scale, 1.0 * scale, 0.45 * scale), bodyMat);
+  torso.position.y = 1.15 * scale;
+  group.add(torso);
+
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.45 * scale, 0.48 * scale, 0.45 * scale), headMat);
+  head.position.y = 1.9 * scale;
+  group.add(head);
+
+  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.28 * scale, 0.75 * scale, 0.3 * scale), bodyMat);
+  legL.position.set(-0.2 * scale, 0.38 * scale, 0);
+  group.add(legL);
+
+  const legR = new THREE.Mesh(new THREE.BoxGeometry(0.28 * scale, 0.75 * scale, 0.3 * scale), bodyMat);
+  legR.position.set(0.2 * scale, 0.38 * scale, 0);
+  group.add(legR);
+
+  if (isChainsaw) {
+    const saw = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, 0.24, 1.35),
+      new THREE.MeshStandardMaterial({ color: 0xd9a404, metalness: 0.6, roughness: 0.3 })
+    );
+    saw.position.set(0.55, 1.05, 0.55);
+    group.add(saw);
+  }
+
+  return group;
+}
+
+function spawnEnemy(isChainsaw = false, x = null, z = null) {
+  const sx = x !== null ? x : (Math.random() * 8 - 4);
+  const sz = z !== null ? z : (Math.random() > 0.5 ? -5.6 : 5.6);
+  const mesh = createEnemyMesh(isChainsaw);
+  if (mesh && scene) {
+    mesh.position.set(sx, 0, sz);
+    scene.add(mesh);
+  }
+
+  enemies.push({
+    mesh,
+    pos: { x: sx, y: 0, z: sz },
+    hp: isChainsaw ? 260 : 75,
+    isChainsaw,
+    kneeling: false,
+    kneelTimer: 0,
+    attackCooldown: 1.0
+  });
+}
+
+function spawnInitialEnemies() {
+  clearEnemies();
+  spawnEnemy(false, -2.5, -5.2);
+  spawnEnemy(false, 2.2, -5.4);
+  spawnEnemy(false, 0.2, -6.0);
+}
+
+function enemyDistToPlayer(e) {
+  return Math.hypot(e.pos.x - state.player.x, e.pos.z - state.player.z);
+}
+
+/* ==================== COMBATE: TIRO, CHUTE, FACA, QTE ==================== */
+function getAimedEnemy() {
+  const fx = -Math.sin(state.player.yaw);
+  const fz = -Math.cos(state.player.yaw);
+
+  let best = null;
+  let bestScore = 0.88;
+
+  for (const e of enemies) {
+    if (e.hp <= 0) continue;
+    const dx = e.pos.x - state.player.x;
+    const dz = e.pos.z - state.player.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 22 || dist < 0.01) continue;
+    const dot = (dx / dist) * fx + (dz / dist) * fz;
+    if (dot > bestScore) {
+      bestScore = dot;
+      best = e;
+    }
+  }
+  return best;
+}
+
+function fireWeapon() {
+  if (!state.started || state.paused || state.qte.active) return;
+
+  if (state.weapon === 'pistol') {
+    if (state.pistolMag <= 0) {
+      if (state.pistolReserve > 0) {
+        const need = Math.min(state.pistolMaxMag, state.pistolReserve);
+        state.pistolMag = need;
+        state.pistolReserve -= need;
+        toast('Recarregou Pistola!');
+      } else {
+        toast('Sem munição de Pistola!');
+      }
+      updateHUD();
+      return;
+    }
+    state.pistolMag--;
+    flashScreen('#ffcf5c', 0.14);
+    const hit = getAimedEnemy();
+    if (hit) applyShotDamage(hit, 28 * state.damageMult, false);
+  } else {
+    if (state.shotgunMag <= 0) {
+      if (state.shotgunReserve > 0) {
+        const need = Math.min(state.shotgunMaxMag, state.shotgunReserve);
+        state.shotgunMag = need;
+        state.shotgunReserve -= need;
+        toast('Recarregou Shotgun!');
+      } else {
+        toast('Sem cartuchos de Shotgun!');
+      }
+      updateHUD();
+      return;
+    }
+    state.shotgunMag--;
+    flashScreen('#ff8c42', 0.22);
+    const hit = getAimedEnemy();
+    if (hit) applyShotDamage(hit, 65 * state.damageMult, true);
+    enemies.forEach(e => {
+      if (e !== hit && e.hp > 0 && enemyDistToPlayer(e) < 5.5) {
+        applyShotDamage(e, 24 * state.damageMult, true);
+      }
+    });
+  }
+  updateHUD();
+}
+
+function applyShotDamage(enemy, baseDmg, isShotgun) {
+  const zone = AIM_ZONES[state.aimZone];
+  let mult = 1.0;
+  if (zone === 'CABEÇA') mult = 1.65;
+  else if (zone === 'PERNA') mult = 0.85;
+
+  enemy.hp -= baseDmg * mult;
+
+  if ((zone === 'PERNA' || isShotgun) && !enemy.isChainsaw && enemy.hp > 0) {
+    enemy.kneeling = true;
+    enemy.kneelTimer = 3.6;
+    if (enemy.mesh) enemy.mesh.scale.y = 0.62;
+  }
+
+  if (enemy.hp <= 0) {
+    handleEnemyDeath(enemy);
+  }
+}
+
+function handleEnemyDeath(enemy) {
+  if (enemy.mesh && scene) scene.remove(enemy.mesh);
+  const idx = enemies.indexOf(enemy);
+  if (idx !== -1) enemies.splice(idx, 1);
+
+  state.kills++;
+  const reward = enemy.isChainsaw ? 1200 : (150 + Math.floor(Math.random() * 120));
+  state.pesetas += reward;
+  toast(`Abate! +${reward} Pesetas`);
+
+  if (state.kills >= 2 && !state.merchantUnlocked) {
+    state.merchantUnlocked = true;
+    document.getElementById('btn-merchant').classList.add('ready');
+    toast('🛒 Mercador disponível! ("What\'re ya buyin\'?")');
+  }
+
+  if (state.kills === 4) {
+    toast('BZZZZZZZ... O CARA DA MOTOSSERRA ENTROU!');
+    spawnEnemy(true, 0, -5.8);
+  } else if (enemies.length < 3) {
+    spawnEnemy(false);
+  }
+  updateHUD();
+}
+
+function performRoundhouseKick() {
+  state.hitStop = 0.075;
+  flashScreen('#74c0fc', 0.2);
+  let hitAny = false;
+
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e = enemies[i];
+    const dist = enemyDistToPlayer(e);
+    if (dist < 3.4) {
+      hitAny = true;
+      const dx = e.pos.x - state.player.x;
+      const dz = e.pos.z - state.player.z;
+      const len = Math.hypot(dx, dz) || 1;
+      e.pos.x += (dx / len) * 1.8;
+      e.pos.z += (dz / len) * 1.8;
+      if (e.mesh) e.mesh.position.set(e.pos.x, e.pos.y, e.pos.z);
+      e.kneeling = false;
+      if (e.mesh) e.mesh.scale.y = 1.0;
+      if (!e.isChainsaw) {
+        e.hp -= 45 * state.damageMult;
+        if (e.hp <= 0) handleEnemyDeath(e);
+      }
+    }
+  }
+  toast(hitAny ? 'CHUTE GIRATÓRIO! Grupo derrubado!' : 'Chute giratório no vazio.');
+  updateHUD();
+}
+
+function knifeSlash() {
+  if (!state.started || state.paused) return;
+  let hit = false;
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e = enemies[i];
+    if (enemyDistToPlayer(e) < 2.2) {
+      hit = true;
+      e.hp -= 20 * state.damageMult;
+      if (e.hp <= 0) handleEnemyDeath(e);
+    }
+  }
+  toast(hit ? 'Corte de faca!' : 'Faca.');
+}
+
+function canDoKick() {
+  return enemies.some(e => e.kneeling && enemyDistToPlayer(e) < 3.4);
+}
+
+function nearBarricade() {
+  return state.barricades.find(b => !b.intact && Math.hypot(state.player.x - b.x, state.player.z - b.z) < 2.6);
+}
+
+function onActionX() {
+  if (!state.started || state.paused) return;
+
+  if (state.qte.active) {
+    state.qte.active = false;
+    document.getElementById('qte-box').classList.remove('active');
+    state.player.x += (Math.random() > 0.5 ? 1.6 : -1.6);
+    toast('ESQUIVA PERFEITA DA MOTOSSERRA!');
+    flashScreen('#51cf66', 0.2);
+    return;
+  }
+
+  if (canDoKick()) {
+    performRoundhouseKick();
+    return;
+  }
+
+  const bar = nearBarricade();
+  if (bar) {
+    bar.intact = true;
+    bar.hp = 100;
+    toast('Barricada reconstruída!');
+    return;
+  }
+
+  const nearRedHerb = Math.hypot(state.player.x - (-4.2), state.player.z - (-5.2)) < 2.6;
+  if (redHerbMesh && redHerbMesh.visible && nearRedHerb) {
+    redHerbMesh.visible = false;
+    addItemToGrid('herb_r');
+    toast('Pegou Erva Vermelha no 2º andar!');
+    return;
+  }
+
+  if (state.player.onSecondFloor && !state.upperLadderBlocked && state.player.z < -2.2) {
+    state.upperLadderBlocked = true;
+    state.pesetas += 100;
+    toast('Escada dos invasores derrubada! +100 Pesetas');
+    updateHUD();
+  }
+}
+
+/* ==================== INPUTS PC & TOUCH ==================== */
+window.addEventListener('keydown', (e) => {
+  state.keys[e.code] = true;
+  if (!state.started) return;
+
+  if (e.code === 'KeyI') openAttache();
+  else if (e.code === 'KeyB') openMerchant();
+  else if (e.code === 'Escape') closeModals();
+  else if (e.code === 'KeyC') cycleAimZone();
+  else if (e.code === 'Digit1') { state.weapon = 'pistol'; updateHUD(); }
+  else if (e.code === 'Digit2' && state.hasShotgun) { state.weapon = 'shotgun'; updateHUD(); }
+  else if (e.code === 'KeyX' || e.code === 'KeyF') onActionX();
+  else if (e.code === 'KeyV') knifeSlash();
+  else if (e.code === 'Space') {
+    e.preventDefault();
+    state.aiming = true;
+    updateHUD();
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  state.keys[e.code] = false;
+  if (e.code === 'Space') {
+    state.aiming = false;
+    updateHUD();
+  }
+});
+
+window.addEventListener('mousedown', (e) => {
+  if (!state.started || state.paused) return;
+  if (e.target.closest('button') || e.target.closest('.modal-card')) return;
+  if (e.button === 2) {
+    state.aiming = true;
+    updateHUD();
+  } else if (e.button === 0) {
+    fireWeapon();
+  }
+});
+
+window.addEventListener('mouseup', (e) => {
+  if (e.button === 2) {
+    state.aiming = false;
+    updateHUD();
+  }
+});
+
+window.addEventListener('contextmenu', (e) => e.preventDefault());
+
+const stickZone = document.getElementById('stick-zone');
+const stickKnob = document.getElementById('stick-knob');
+const lookZone = document.getElementById('look-zone');
+let stickTouchId = null;
+let lookTouchId = null;
+let lastLookX = 0, lastLookY = 0;
+
+stickZone.addEventListener('touchstart', (e) => {
+  const t = e.changedTouches[0];
+  stickTouchId = t.identifier;
+}, { passive: true });
+
+stickZone.addEventListener('touchmove', (e) => {
+  for (const t of e.changedTouches) {
+    if (t.identifier === stickTouchId) {
+      const rect = stickZone.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      let dx = (t.clientX - cx) / 42;
+      let dy = (t.clientY - cy) / 42;
+      const len = Math.hypot(dx, dy);
+      if (len > 1) { dx /= len; dy /= len; }
+      state.touchMove.x = dx;
+      state.touchMove.y = dy;
+      stickKnob.style.transform = `translate(${dx * 34}px, ${dy * 34}px)`;
+    }
+  }
+}, { passive: true });
+
+const resetStick = (e) => {
+  for (const t of e.changedTouches) {
+    if (t.identifier === stickTouchId) {
+      stickTouchId = null;
+      state.touchMove.x = 0;
+      state.touchMove.y = 0;
+      stickKnob.style.transform = 'translate(0px, 0px)';
+    }
+  }
+};
+stickZone.addEventListener('touchend', resetStick);
+stickZone.addEventListener('touchcancel', resetStick);
+
+lookZone.addEventListener('touchstart', (e) => {
+  const t = e.changedTouches[0];
+  lookTouchId = t.identifier;
+  lastLookX = t.clientX;
+  lastLookY = t.clientY;
+}, { passive: true });
+
+lookZone.addEventListener('touchmove', (e) => {
+  for (const t of e.changedTouches) {
+    if (t.identifier === lookTouchId) {
+      const dx = t.clientX - lastLookX;
+      const dy = t.clientY - lastLookY;
+      lastLookX = t.clientX;
+      lastLookY = t.clientY;
+      state.player.yaw -= dx * 0.0055;
+      state.player.pitch = Math.max(-0.55, Math.min(0.55, state.player.pitch - dy * 0.004));
+    }
+  }
+}, { passive: true });
+
+const resetLook = (e) => {
+  for (const t of e.changedTouches) {
+    if (t.identifier === lookTouchId) lookTouchId = null;
+  }
+};
+lookZone.addEventListener('touchend', resetLook);
+lookZone.addEventListener('touchcancel', resetLook);
+
+function onTouchAimStart(e) {
+  e.preventDefault();
+  state.aiming = true;
+  document.getElementById('t-aim').classList.add('active');
+  updateHUD();
+}
+function onTouchAimEnd(e) {
+  e.preventDefault();
+  state.aiming = false;
+  document.getElementById('t-aim').classList.remove('active');
+  updateHUD();
+}
+function onTouchFire(e) {
+  e.preventDefault();
+  fireWeapon();
+}
+function onTouchAction(e) {
+  e.preventDefault();
+  onActionX();
+}
+
+/* ==================== LOOP PRINCIPAL ==================== */
+let lastTime = performance.now();
+
+function loop(now) {
+  requestAnimationFrame(loop);
+  const rawDt = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+
+  if (!state.started || state.paused) {
+    renderScene();
+    return;
+  }
+
+  if (state.hitStop > 0) {
+    state.hitStop -= rawDt;
+    renderScene();
+    return;
+  }
+
+  const dt = rawDt;
+
+  if (state.keys['ArrowLeft']) state.player.yaw += 2.1 * dt;
+  if (state.keys['ArrowRight']) state.player.yaw -= 2.1 * dt;
+  if (state.keys['ArrowUp']) state.player.pitch = Math.min(0.55, state.player.pitch + 1.4 * dt);
+  if (state.keys['ArrowDown']) state.player.pitch = Math.max(-0.55, state.player.pitch - 1.4 * dt);
+
+  let moveF = -state.touchMove.y;
+  let moveR = state.touchMove.x;
+  if (state.keys['KeyW']) moveF += 1;
+  if (state.keys['KeyS']) moveF -= 1;
+  if (state.keys['KeyD']) moveR += 1;
+  if (state.keys['KeyA']) moveR -= 1;
+
+  const speed = state.aiming ? 0.6 : 4.2;
+  const fx = -Math.sin(state.player.yaw);
+  const fz = -Math.cos(state.player.yaw);
+  const rx = Math.cos(state.player.yaw);
+  const rz = -Math.sin(state.player.yaw);
+
+  state.player.x += (fx * moveF + rx * moveR) * speed * dt;
+  state.player.z += (fz * moveF + rz * moveR) * speed * dt;
+
+  state.player.x = Math.max(-5.1, Math.min(5.1, state.player.x));
+  state.player.z = Math.max(-6.1, Math.min(6.1, state.player.z));
+
+  const onRamp = state.player.x > 1.3 && state.player.x < 3.5 && state.player.z > -4.5 && state.player.z < 0.2;
+  const onDeck = state.player.x < 0.1 && state.player.z < -0.4;
+  let targetY = 0;
+  if (onRamp) {
+    const t = Math.max(0, Math.min(1, (0.2 - state.player.z) / 4.2));
+    targetY = t * 2.8;
+  } else if (onDeck && state.player.y > 1.5) {
+    targetY = 2.8;
+  }
+  state.player.y += (targetY - state.player.y) * 12 * dt;
+  const wasSecond = state.player.onSecondFloor;
+  state.player.onSecondFloor = state.player.y > 1.8;
+  if (wasSecond !== state.player.onSecondFloor) updateHUD();
+
+  if (!threeFailed && camera && window.THREE) {
+    const shoulderOffset = new THREE.Vector3(0.45, 1.58, 0.25).applyAxisAngle(new THREE.Vector3(0, 1, 0), state.player.yaw);
+    camera.position.set(
+      state.player.x + shoulderOffset.x,
+      state.player.y + shoulderOffset.y,
+      state.player.z + shoulderOffset.z
+    );
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = state.player.yaw;
+    camera.rotation.x = state.player.pitch;
+    if (laserLine) laserLine.visible = state.aiming;
+    if (redHerbMesh && redHerbMesh.visible) redHerbMesh.rotation.y += 1.6 * dt;
+  }
+
+  if (state.qte.active) {
+    state.qte.timer -= dt;
+    document.getElementById('qte-bar').style.width = `${Math.max(0, (state.qte.timer / state.qte.maxTimer) * 100)}%`;
+    if (state.qte.timer <= 0) {
+      state.qte.active = false;
+      document.getElementById('qte-box').classList.remove('active');
+      state.hp -= 45;
+      flashScreen('#ff2424', 0.45);
+      toast('A motosserra acertou você!');
+      updateHUD();
+    }
+  }
+
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e = enemies[i];
+    if (e.kneeling) {
+      e.kneelTimer -= dt;
+      if (e.kneelTimer <= 0) {
+        e.kneeling = false;
+        if (e.mesh) e.mesh.scale.y = 1.0;
+      }
+      continue;
+    }
+
+    const dx = state.player.x - e.pos.x;
+    const dz = state.player.z - e.pos.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 0.01) {
+      const nx = dx / dist;
+      const nz = dz / dist;
+      if (dist > 1.35) {
+        const spd = e.isChainsaw ? 2.15 : 1.75;
+        e.pos.x += nx * spd * dt;
+        e.pos.z += nz * spd * dt;
+      }
+      if (e.mesh) {
+        e.mesh.position.set(e.pos.x, e.pos.y, e.pos.z);
+        e.mesh.rotation.y = Math.atan2(nx, nz);
+      }
+    }
+
+    e.attackCooldown -= dt;
+    if (dist < 1.65 && e.attackCooldown <= 0) {
+      e.attackCooldown = e.isChainsaw ? 2.2 : 1.35;
+      if (e.isChainsaw && !state.qte.active) {
+        state.qte.active = true;
+        state.qte.timer = state.qte.maxTimer;
+        document.getElementById('qte-box').classList.add('active');
+      } else if (!e.isChainsaw) {
+        state.hp -= 12;
+        flashScreen('#e03131', 0.3);
+        updateHUD();
+      }
+    }
+  }
+
+  const banner = document.getElementById('prompt-banner');
+  const tAction = document.getElementById('t-action');
+  const nearRedHerb = Math.hypot(state.player.x - (-4.2), state.player.z - (-5.2)) < 2.6;
+  if (state.qte.active) {
+    banner.textContent = '[X] ESQUIVAR DA MOTOSSERRA!';
+    banner.classList.add('show');
+    tAction.classList.add('ready');
+  } else if (canDoKick()) {
+    banner.textContent = '[X] CHUTE GIRATÓRIO!';
+    banner.classList.add('show');
+    tAction.classList.add('ready');
+  } else if (nearBarricade()) {
+    banner.textContent = '[X] RECONSTRUIR BARRICADA';
+    banner.classList.add('show');
+    tAction.classList.add('ready');
+  } else if (redHerbMesh && redHerbMesh.visible && nearRedHerb) {
+    banner.textContent = '[X] PEGAR ERVA VERMELHA';
+    banner.classList.add('show');
+    tAction.classList.add('ready');
+  } else if (state.player.onSecondFloor && !state.upperLadderBlocked && state.player.z < -2.2) {
+    banner.textContent = '[X] DERRUBAR ESCADA DOS INVASORES';
+    banner.classList.add('show');
+    tAction.classList.add('ready');
+  } else {
+    banner.classList.remove('show');
+    tAction.classList.remove('ready');
+  }
+
+  if (state.hp <= 0) {
+    state.hp = 0;
+    updateHUD();
+    state.paused = true;
+    document.getElementById('gameover-title').textContent = 'VOCÊ MORREU';
+    document.getElementById('gameover-stats').textContent = `Baixas: ${state.kills} • Pesetas: ${state.pesetas}`;
+    document.getElementById('modal-gameover').classList.add('open');
+  }
+
+  renderScene();
+}
+
+initThree();
+updateHUD();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
